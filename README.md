@@ -4,7 +4,7 @@
 
 ## 直接使用（免安裝）
 
-👉 **線上版：https://muse.ai/s/zhao-che-wei-gong-kai-ban-xtxy73cajx0xsexb/6E9GkuWLErctIMkV4gOFnMj3Axw3xAmM5vyEdrfkwVQ**
+👉 **線上版：https://roger2156134.github.io/taipei-parking-finder/**
 
 手機、電腦點開就能用，不用登入。
 
