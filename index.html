@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="description" content="找車位公開版：輸入目的地或移動地圖準星，依汽車／機車與半徑搜尋台北市停車場即時剩餘格數。" />
+<link rel="icon" href="data:," />
+<title>找車位公開版｜台北市停車場即時空位</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<style>
+  :root{
+    --bg:#eef2f7; --surface:#ffffff; --surface2:#f4f7fb; --text:#14202e; --dim:#5b6b7c;
+    --border:#d5dee8; --accent:#0b4da2; --accent2:#083a7c; --on-accent:#fff;
+    --yellow:#ffc400; --ok:#0a7d4f; --low:#b26a00; --full:#c62828; --unknown:#64748b;
+    --radius:14px; --shadow:0 10px 28px rgb(11 45 90/.14);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0c141d; --surface:#15212e; --surface2:#1a2939; --text:#edf3f9; --dim:#9fb0c1;
+      --border:#2a3c4f; --accent:#2f7fd6; --accent2:#2f7fd6; --shadow:0 10px 28px rgb(0 0 0/.4); }
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,-apple-system,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+  button,input{font:inherit}
+  button{cursor:pointer}
+  button:disabled{opacity:.6;cursor:wait}
+  .wrap{max-width:820px;margin:0 auto;padding:14px 14px 44px}
+  header.hero{display:flex;gap:14px;align-items:center;margin:4px 0 14px}
+  .p-sign{flex:0 0 auto;width:58px;height:58px;border-radius:12px;background:var(--accent);
+    color:#fff;font-weight:900;font-size:38px;line-height:58px;text-align:center;
+    box-shadow:inset 0 0 0 3px #fff, var(--shadow);position:relative}
+  .p-sign::after{content:"";position:absolute;right:-5px;bottom:-5px;width:16px;height:16px;
+    border-radius:50%;background:var(--yellow);border:3px solid var(--bg)}
+  h1{font-size:26px;margin:0;line-height:1.2;letter-spacing:.02em}
+  .hero p{margin:4px 0 0;color:var(--dim);font-size:14px;line-height:1.5}
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:14px}
+  form.search{position:relative}
+  .search-row{display:flex;gap:8px}
+  .input-wrap{position:relative;flex:1;min-width:0}
+  .input-wrap svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--dim)}
+  input[type="search"]{width:100%;height:50px;border-radius:12px;border:1.5px solid var(--border);
+    background:var(--surface2);color:var(--text);padding:0 12px 0 40px;font-size:16px;outline:none}
+  input[type="search"]:focus{border-color:var(--accent)}
+  .btn-primary{height:50px;border:0;border-radius:12px;background:var(--accent);color:var(--on-accent);
+    font-weight:800;padding:0 18px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+  .btn-icon{height:50px;width:50px;flex:0 0 auto;border-radius:12px;border:1.5px solid var(--border);
+    background:var(--surface);color:var(--accent);display:flex;align-items:center;justify-content:center}
+  .candidates{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:1200;margin:0;padding:4px;
+    list-style:none;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+  .candidates button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--text);
+    padding:11px 12px;border-radius:9px;min-height:44px}
+  .candidates button:hover{background:var(--surface2)}
+  .candidates .c-name{font-weight:800}
+  .candidates .c-sub{display:block;color:var(--dim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .msg{margin:10px 2px 0;font-size:14px;color:var(--dim);line-height:1.55}
+  .msg.error{color:var(--full);font-weight:700}
+  .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+  .seg{display:flex;border:1.5px solid var(--border);border-radius:12px;overflow:hidden}
+  .seg button{border:0;background:var(--surface);color:var(--text);font-weight:800;
+    padding:0 20px;height:46px;display:flex;align-items:center;gap:7px}
+  .seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+  .radii{display:flex;gap:6px;flex-wrap:wrap}
+  .radii button{height:46px;border-radius:999px;border:1.5px solid var(--border);background:var(--surface);
+    color:var(--text);font-weight:800;padding:0 15px;font-variant-numeric:tabular-nums}
+  .radii button[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+  .map-box{position:relative;margin-top:14px;border-radius:var(--radius);overflow:hidden;
+    border:1px solid var(--border);box-shadow:var(--shadow);background:var(--surface2)}
+  #map{height:46dvh;min-height:330px;width:100%;z-index:0}
+  .center-pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);z-index:1000;
+    pointer-events:none;filter:drop-shadow(0 3px 4px rgb(0 0 0/.45))}
+  .center-dot{position:absolute;left:50%;top:50%;width:10px;height:10px;transform:translate(-50%,-50%);
+    border-radius:50%;background:var(--accent);border:2.5px solid #fff;z-index:1000;pointer-events:none;box-shadow:0 1px 5px rgb(0 0 0/.4)}
+  .crosshair-btn{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:1000;
+    height:50px;border:0;border-radius:999px;background:var(--accent);color:#fff;font-weight:900;
+    padding:0 24px;display:flex;align-items:center;gap:8px;white-space:nowrap;
+    box-shadow:0 8px 22px rgb(8 58 124/.45)}
+  .hint{margin:10px 2px 0;font-size:14px;color:var(--dim);line-height:1.55}
+  .hint .warn{color:var(--low);font-weight:800}
+  section.results{margin-top:22px}
+  .results-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+  h2{font-size:19px;margin:0;line-height:1.35}
+  .refresh{height:40px;border-radius:999px;border:1.5px solid var(--border);background:var(--surface);
+    color:var(--accent);font-weight:800;padding:0 16px;display:flex;align-items:center;gap:7px}
+  .refresh svg.spin{animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion: reduce){ .refresh svg.spin{animation:none} }
+  .summary{margin:10px 2px 0;font-size:14px;color:var(--dim);line-height:1.65;font-variant-numeric:tabular-nums}
+  .summary b{color:var(--text)}
+  .banner{margin-top:12px;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.6}
+  .banner.amber{background:#fff4d6;color:#6d4c00}
+  .banner.red{background:#fde8e8;color:#8f1d1d;font-weight:700}
+  @media (prefers-color-scheme: dark){
+    .banner.amber{background:#3a2f10;color:#ffd97a}.banner.red{background:#3d1717;color:#ffb4b4}
+  }
+  .sort-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+  .sort-row .seg{border-radius:999px}
+  .sort-row .seg button{height:40px;padding:0 16px;font-size:14px}
+  .toggle{display:flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:999px;
+    border:1.5px solid var(--border);background:var(--surface);font-weight:800;font-size:14px;cursor:pointer}
+  .toggle input{width:18px;height:18px;accent-color:var(--accent);margin:0}
+  ul.lots{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px}
+  .lot{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:15px}
+  .lot.selected{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+  .lot-top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;width:100%;
+    border:0;background:transparent;color:var(--text);text-align:left;padding:0;min-height:44px}
+  .lot-name{font-size:17px;font-weight:900;line-height:1.35}
+  .lot-meta{margin-top:4px;font-size:13.5px;color:var(--dim);line-height:1.55}
+  .badge{flex:0 0 auto;border-radius:11px;color:#fff;text-align:center;padding:8px 13px;font-variant-numeric:tabular-nums}
+  .badge .big{display:block;font-size:19px;font-weight:900;line-height:1.15;white-space:nowrap}
+  .badge .small{display:block;font-size:12px;opacity:.92;margin-top:2px;white-space:nowrap}
+  .badge.ok{background:var(--ok)} .badge.low{background:var(--low)}
+  .badge.full{background:var(--full)} .badge.unknown{background:var(--unknown)}
+  .lot-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px;align-items:center}
+  .nav-link,.tel-link{display:inline-flex;align-items:center;gap:6px;min-height:40px;border-radius:999px;
+    padding:0 16px;font-size:14px;font-weight:800;text-decoration:none}
+  .nav-link{background:var(--accent);color:#fff}
+  .tel-link{border:1.5px solid var(--border);color:var(--text)}
+  details{width:100%}
+  summary{cursor:pointer;font-size:14px;font-weight:800;color:var(--accent);padding:8px 0;min-height:36px}
+  dl{margin:2px 0 0;display:grid;gap:6px;font-size:14px;line-height:1.6;color:var(--dim)}
+  dt{display:inline;font-weight:800;color:var(--text)} dd{display:inline;margin:0}
+  .empty{margin-top:14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    padding:26px 18px;text-align:center}
+  .empty p{margin:0;font-weight:800;line-height:1.6}
+  .empty button{margin-top:14px;height:46px;border:0;border-radius:999px;background:var(--accent);
+    color:#fff;font-weight:900;padding:0 22px}
+  .roadside{margin-top:24px;border:1.5px dashed var(--border);border-radius:var(--radius);
+    background:var(--surface);padding:16px}
+  .roadside h2{font-size:17px}
+  .roadside p{margin:8px 0 0;font-size:14px;line-height:1.7;color:var(--dim)}
+  .roadside a{display:inline-flex;align-items:center;min-height:36px;font-size:14px;font-weight:800;color:var(--accent)}
+  footer{margin-top:22px;font-size:12.5px;line-height:1.75;color:var(--dim)}
+  footer a{color:var(--accent)}
+  .park-pin{background:var(--ok);color:#fff;font-weight:900;font-size:13px;line-height:1;
+    padding:7px 8px;border-radius:9px;border:2px solid #fff;box-shadow:0 3px 9px rgb(0 0 0/.4);
+    white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}
+  .park-pin--low{background:var(--low)} .park-pin--full{background:var(--full)}
+  .park-pin--unknown{background:var(--unknown)}
+  .park-pin--on{outline:3px solid var(--yellow)}
+  .leaflet-container{font:inherit}
+  @media (max-width:560px){
+    h1{font-size:23px}.p-sign{width:50px;height:50px;font-size:33px;line-height:50px}
+    .btn-primary{padding:0 14px}.seg button{padding:0 16px}
+    .radii button{padding:0 12px}
+    #map{min-height:300px}
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="hero">
+    <div class="p-sign" aria-hidden="true">P</div>
+    <div>
+      <h1>找車位</h1>
+      <p>台北市停車場即時剩餘格數。輸入目的地，或拖地圖讓中央圖釘對準位置。</p>
+    </div>
+  </header>
+
+  <div class="panel">
+    <form class="search" id="search-form">
+      <div class="search-row">
+        <div class="input-wrap">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+          <label for="place-query" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">輸入要去的地點</label>
+          <input id="place-query" type="search" placeholder="輸入要去的地點：西門町、台北101、地址…" autocomplete="off" maxlength="80" />
+        </div>
+        <button class="btn-primary" type="submit" id="search-btn">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <span id="search-btn-text">搜尋</span>
+        </button>
+        <button class="btn-icon" type="button" id="locate-btn" aria-label="用我的位置搜尋" title="用我的位置搜尋">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
+        </button>
+      </div>
+      <ul class="candidates" id="candidates" hidden></ul>
+    </form>
+    <p class="msg" id="geo-msg" role="status" hidden></p>
+
+    <div class="controls">
+      <div class="seg" role="group" aria-label="車種">
+        <button type="button" id="veh-car" aria-pressed="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16 6.5 9.5A2 2 0 0 1 8.5 8h7a2 2 0 0 1 2 1.5L19 16"/><path d="M3 16h18v3h-2.5M3 19h2.5"/><circle cx="7.5" cy="19" r="1.6"/><circle cx="16.5" cy="19" r="1.6"/><path d="M9.1 19h5.8"/></svg>
+          汽車
+        </button>
+        <button type="button" id="veh-motor" aria-pressed="false">機車</button>
+      </div>
+      <div class="radii" role="group" aria-label="搜尋半徑" id="radii"></div>
+    </div>
+
+    <div class="map-box">
+      <div id="map" aria-label="地圖：拖曳移動、縮放，讓正中央圖釘對準要搜尋的位置"></div>
+      <div class="center-pin" aria-hidden="true">
+        <svg width="46" height="46" viewBox="0 0 24 24" fill="#0b4da2" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3" fill="#fff" stroke="none"/></svg>
+      </div>
+      <div class="center-dot" aria-hidden="true"></div>
+      <button class="crosshair-btn" type="button" id="crosshair-btn">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        <span id="crosshair-text">以準星位置搜尋車位</span>
+      </button>
+    </div>
+    <p class="hint">拖曳、縮放地圖，讓正中央圖釘對準目的地，再按「以準星位置搜尋車位」。<span class="warn" id="moved-warn" hidden>位置已移動，尚未搜尋新位置。</span></p>
+  </div>
+
+  <section class="results" aria-label="停車場搜尋結果">
+    <div class="results-head">
+      <h2 id="results-title">台北車站 · 半徑 500 公尺 · 汽車</h2>
+      <button class="refresh" type="button" id="refresh-btn">
+        <svg id="refresh-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        重新整理空位
+      </button>
+    </div>
+    <div id="banner-slot"></div>
+    <p class="summary" id="summary">查詢停車場空位中…</p>
+    <div class="sort-row" id="sort-row" hidden>
+      <div class="seg" role="group" aria-label="排序方式">
+        <button type="button" id="sort-distance" aria-pressed="true">距離優先</button>
+        <button type="button" id="sort-available" aria-pressed="false">空位優先</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="only-available" />只看有空位</label>
+    </div>
+    <div id="empty-slot"></div>
+    <ul class="lots" id="lots"></ul>
+  </section>
+
+  <section class="roadside" aria-label="路邊停車位說明">
+    <h2>路邊停車位（地磁空格）</h2>
+    <p>台北市路邊停車格的地磁即時空格目前沒有公開 API 可串接（交通部 TDX 也只有路段位置、沒有空位狀態），所以這裡不顯示假的路邊空位。路邊智慧車位可以在「北市好停車」App 的智慧車位功能查詢；本頁先把停車場的即時剩餘格數做到準。</p>
+    <a href="https://pma.gov.taipei/News_Content.aspx?n=C367863C93700356&amp;sms=72544237BBE4C5F6&amp;s=9A064CAB6910FEF8" target="_blank" rel="noopener">停管處智慧車位說明</a>
+  </section>
+
+  <footer>
+    空位資料：臺北市停車管理工程處公開資料（公民營停車場基本資料與即時剩餘車位），目前涵蓋台北市；「空位未知」表示該場站未提供即時格數，不代表沒位子。地點搜尋與地圖：<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>。距離為直線距離，實際行車路線請以導航為準。本頁不需登入、不蒐集個人資料，定位只在你的裝置上使用。
+  </footer>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  var DESC_URL = "https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_alldesc.json";
+  var AVAILABLE_URL = "https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_allavailable.json";
+  var NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
+  var RADII = [100, 300, 500, 1000];
+  var DEFAULT_CENTER = { lat: 25.0478, lng: 121.5175 };
+
+  var state = {
+    vehicle: "car", radiusM: 500,
+    center: { lat: DEFAULT_CENTER.lat, lng: DEFAULT_CENTER.lng },
+    searchedCenter: { lat: DEFAULT_CENTER.lat, lng: DEFAULT_CENTER.lng },
+    centerLabel: "台北車站", lots: [], sortMode: "distance",
+    onlyAvailable: false, selectedId: null, busy: false,
+    updateTimeText: "", stale: false, searched: false
+  };
+
+  var $ = function(id){ return document.getElementById(id); };
+  var els = {
+    form: $("search-form"), query: $("place-query"), searchBtn: $("search-btn"),
+    searchBtnText: $("search-btn-text"), locateBtn: $("locate-btn"),
+    candidates: $("candidates"), geoMsg: $("geo-msg"),
+    vehCar: $("veh-car"), vehMotor: $("veh-motor"), radii: $("radii"),
+    crosshairBtn: $("crosshair-btn"), crosshairText: $("crosshair-text"),
+    movedWarn: $("moved-warn"), title: $("results-title"),
+    refreshBtn: $("refresh-btn"), refreshIcon: $("refresh-icon"),
+    banner: $("banner-slot"), summary: $("summary"), sortRow: $("sort-row"),
+    sortDistance: $("sort-distance"), sortAvailable: $("sort-available"),
+    onlyAvailable: $("only-available"), empty: $("empty-slot"), lots: $("lots")
+  };
+
+  function esc(s){
+    return String(s == null ? "" : s)
+      .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+      .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  }
+  function fmtDist(m){ return m < 1000 ? m + " 公尺" : (m/1000).toFixed(2) + " 公里"; }
+  function radiusLabel(r){ return r === 1000 ? "1 公里" : r + " 公尺"; }
+  function inTaipei(lat,lng){ return lat>=24.96 && lat<=25.22 && lng>=121.45 && lng<=121.67; }
+  function availClass(lot){
+    if (lot.available === null) return "unknown";
+    if (lot.available === 0) return "full";
+    if (lot.available <= 5 || lot.available / Math.max(lot.total,1) < 0.05) return "low";
+    return "ok";
+  }
+
+  /* ---------- data (fetched live in the browser; source allows CORS) ---------- */
+  var descPromise = null, availCache = null;
+  function fetchJson(url, timeoutMs){
+    var controller = ("AbortController" in window) ? new AbortController() : null;
+    var timer = controller ? setTimeout(function(){ controller.abort(); }, timeoutMs) : null;
+    return fetch(url, controller ? { signal: controller.signal } : {})
+      .then(function(res){
+        if (timer) clearTimeout(timer);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      }, function(err){ if (timer) clearTimeout(timer); throw err; });
+  }
+  function loadDesc(){
+    if (!descPromise){
+      descPromise = fetchJson(DESC_URL, 30000).then(function(payload){
+        var parks = (payload && payload.data && payload.data.park) || [];
+        if (!parks.length) throw new Error("empty desc");
+        return parks;
+      }).catch(function(err){ descPromise = null; throw err; });
+    }
+    return descPromise;
+  }
+  function loadAvailable(force){
+    if (!force && availCache && Date.now() - availCache.at < 45000)
+      return Promise.resolve(availCache);
+    return fetchJson(AVAILABLE_URL, 30000).then(function(payload){
+      var parks = (payload && payload.data && payload.data.park) || [];
+      if (!parks.length) throw new Error("empty available");
+      var byId = {};
+      parks.forEach(function(p){ byId[p.id] = p; });
+      availCache = { at: Date.now(),
+        updateTime: (payload.data && payload.data.UPDATETIME) || "", byId: byId };
+      return availCache;
+    });
+  }
+
+  // TWD97 (EPSG:3826) -> WGS84, inverse transverse Mercator.
+  function twd97ToWgs84(x, y){
+    var a=6378137.0, f=1/298.257222101, k0=0.9999, lon0=121*Math.PI/180, fe=250000;
+    var e2=f*(2-f), ep2=e2/(1-e2), m=y/k0;
+    var mu=m/(a*(1-e2/4-3*Math.pow(e2,2)/64-5*Math.pow(e2,3)/256));
+    var e1=(1-Math.sqrt(1-e2))/(1+Math.sqrt(1-e2));
+    var fp=mu+(3*e1/2-27*Math.pow(e1,3)/32)*Math.sin(2*mu)
+      +(21*e1*e1/16-55*Math.pow(e1,4)/32)*Math.sin(4*mu)
+      +(151*Math.pow(e1,3)/96)*Math.sin(6*mu)
+      +(1097*Math.pow(e1,4)/512)*Math.sin(8*mu);
+    var sinFp=Math.sin(fp), cosFp=Math.cos(fp), tanFp=Math.tan(fp);
+    var c1=ep2*cosFp*cosFp, t1=tanFp*tanFp;
+    var n1=a/Math.sqrt(1-e2*sinFp*sinFp);
+    var r1=a*(1-e2)/Math.pow(1-e2*sinFp*sinFp,1.5);
+    var d=(x-fe)/(n1*k0);
+    var lat=fp-(n1*tanFp/r1)*(d*d/2
+      -(5+3*t1+10*c1-4*c1*c1-9*ep2)*Math.pow(d,4)/24
+      +(61+90*t1+298*c1+45*t1*t1-252*ep2-3*c1*c1)*Math.pow(d,6)/720);
+    var lng=lon0+(d-(1+2*t1+c1)*Math.pow(d,3)/6
+      +(5-2*c1+28*t1-8*c1*c1+8*ep2+24*t1*t1)*Math.pow(d,5)/120)/cosFp;
+    return { lat: lat*180/Math.PI, lng: lng*180/Math.PI };
+  }
+  function parkCoords(park){
+    var info = park.EntranceCoord && park.EntranceCoord.EntrancecoordInfo
+      && park.EntranceCoord.EntrancecoordInfo[0];
+    if (info && info.Xcod && info.Ycod){
+      // Source naming is swapped: Xcod holds latitude (~25), Ycod longitude (~121).
+      var lat=Number(info.Xcod), lng=Number(info.Ycod);
+      if (lat>21 && lat<27 && lng>118 && lng<123) return {lat:lat,lng:lng};
+    }
+    var x=Number(park.tw97x), y=Number(park.tw97y);
+    if (isFinite(x) && isFinite(y) && x>0 && y>0) return twd97ToWgs84(x,y);
+    return null;
+  }
+  function haversineM(lat1,lng1,lat2,lng2){
+    var r=6371000, dLat=(lat2-lat1)*Math.PI/180, dLng=(lng2-lng1)*Math.PI/180;
+    var a=Math.sin(dLat/2)*Math.sin(dLat/2)
+      +Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)*Math.sin(dLng/2);
+    return 2*r*Math.asin(Math.sqrt(a));
+  }
+
+  /* ---------- map ---------- */
+  var map=null, circle=null, markerLayer=null, markerById={}, programmaticMove=false;
+  function initMap(){
+    if (typeof L === "undefined"){
+      $("map").innerHTML = '<p style="padding:24px;text-align:center;color:var(--dim)">地圖載入失敗，請檢查網路後重新整理；下方清單仍可查詢。</p>';
+      return;
+    }
+    map = L.map("map", { zoomControl:true }).setView([DEFAULT_CENTER.lat, DEFAULT_CENTER.lng], 15);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom:19,
+      attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+    }).addTo(map);
+    circle = L.circle([DEFAULT_CENTER.lat, DEFAULT_CENTER.lng], {
+      radius: state.radiusM, color:"#0b4da2", weight:2, dashArray:"6 6",
+      fillColor:"#0b4da2", fillOpacity:0.07
+    }).addTo(map);
+    markerLayer = L.layerGroup().addTo(map);
+    map.on("move", function(){
+      if (programmaticMove) return;
+      var c=map.getCenter();
+      state.center={lat:c.lat,lng:c.lng};
+      if (circle) circle.setLatLng(c);
+    });
+    map.on("moveend", function(){
+      if (programmaticMove){
+        programmaticMove=false;
+        if (circle) circle.setLatLng([state.center.lat, state.center.lng]);
+        return;
+      }
+      var c=map.getCenter();
+      state.center={lat:c.lat,lng:c.lng};
+      var moved=Math.abs(c.lat-state.searchedCenter.lat)>0.0001
+        || Math.abs(c.lng-state.searchedCenter.lng)>0.0001;
+      els.movedWarn.hidden=!moved;
+      if (moved) state.centerLabel="準星位置";
+    });
+  }
+  function flyToCenter(center, zoom){
+    state.center={lat:center.lat,lng:center.lng};
+    if (circle) circle.setLatLng([center.lat,center.lng]);
+    if (map){
+      programmaticMove=true;
+      map.flyTo([center.lat,center.lng], zoom);
+      setTimeout(function(){ programmaticMove=false; }, 1800);
+    }
+  }
+  function renderPins(){
+    if (!map || !markerLayer) return;
+    markerLayer.clearLayers();
+    markerById={};
+    state.lots.forEach(function(lot){
+      var cls=availClass(lot);
+      var label=lot.available===null ? "P ?" : "P "+lot.available;
+      var marker=L.marker([lot.lat,lot.lng],{
+        icon:L.divIcon({ className:"",
+          html:'<div class="park-pin park-pin--'+cls+(state.selectedId===lot.id?" park-pin--on":"")+'">'+label+"</div>",
+          iconSize:[52,30], iconAnchor:[26,15] }),
+        title:lot.name
+      });
+      marker.bindPopup("<strong>"+esc(lot.name)+"</strong><br/>"
+        +(lot.available===null ? "空位未知" : "剩 "+lot.available+" 格 / 總 "+lot.total+" 格")
+        +" · "+fmtDist(lot.distanceM));
+      marker.on("click", function(){
+        state.selectedId=lot.id;
+        renderList(); renderPins();
+        var card=document.getElementById("lot-"+lot.id);
+        if (card) card.scrollIntoView({behavior:"smooth",block:"center"});
+      });
+      marker.addTo(markerLayer);
+      markerById[lot.id]=marker;
+    });
+  }
+
+  /* ---------- rendering ---------- */
+  function visibleLots(){
+    var rows=state.lots.filter(function(l){
+      return !state.onlyAvailable || (l.available!==null && l.available>0);
+    });
+    rows.sort(function(a,b){
+      if (state.sortMode==="available"){
+        var av=a.available===null?-1:a.available, bv=b.available===null?-1:b.available;
+        return bv-av || a.distanceM-b.distanceM;
+      }
+      return a.distanceM-b.distanceM;
+    });
+    return rows;
+  }
+  function renderList(){
+    var rows=visibleLots();
+    els.lots.innerHTML=rows.map(function(lot){
+      var cls=availClass(lot);
+      var badge;
+      if (lot.available===null)
+        badge='<span class="big">空位未知</span><span class="small">總 '+lot.total+' 格</span>';
+      else if (lot.available===0)
+        badge='<span class="big">已滿</span><span class="small">總 '+lot.total+' 格</span>';
+      else
+        badge='<span class="big">剩 '+lot.available+' 格</span><span class="small">總 '+lot.total+' 格'
+          +(cls==="low"?" · 快滿了":"")+'</span>';
+      var meta=[lot.area, lot.address].filter(Boolean).join(" · ");
+      var details="";
+      var rowsD=[];
+      if (lot.payex) rowsD.push(["費率",lot.payex]);
+      if (lot.serviceTime) rowsD.push(["營業時間",lot.serviceTime]);
+      if (lot.summary) rowsD.push(["格位",lot.summary]);
+      if (lot.type2) rowsD.push(["類型",lot.type2]);
+      if (rowsD.length){
+        details="<details><summary>費率與場站資訊</summary><dl>"
+          +rowsD.map(function(r){return "<div><dt>"+esc(r[0])+"：</dt><dd>"+esc(r[1])+"</dd></div>";}).join("")
+          +"</dl></details>";
+      }
+      var tel=lot.tel
+        ? '<a class="tel-link" href="tel:'+esc(lot.tel.replace(/-/g,""))+'">'
+          +'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.13.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.45c.9.34 1.84.57 2.8.7A2 2 0 0 1 22 16.9Z"/></svg>'
+          +esc(lot.tel)+"</a>"
+        : "";
+      return '<li class="lot'+(state.selectedId===lot.id?" selected":"")+'" id="lot-'+esc(lot.id)+'">'
+        +'<button type="button" class="lot-top" data-lot="'+esc(lot.id)+'" aria-label="在地圖上標示 '+esc(lot.name)+'">'
+        +'<span><span class="lot-name">'+esc(lot.name)+'</span>'
+        +'<span class="lot-meta" style="display:block">'+esc(meta)+(meta?" · ":"")
+        +"距目的地約 "+fmtDist(lot.distanceM)+"</span></span>"
+        +'<span class="badge '+cls+'">'+badge+"</span></button>"
+        +'<div class="lot-actions">'
+        +'<a class="nav-link" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination='
+        +lot.lat+","+lot.lng+'&travelmode=driving">'
+        +'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.7 11.3 12.7 2.3a1 1 0 0 0-1.4 0l-9 9a1 1 0 0 0 0 1.4l9 9a1 1 0 0 0 1.4 0l9-9a1 1 0 0 0 0-1.4ZM14 14.5V12h-4v3H8v-4a1 1 0 0 1 1-1h5V7.5l3.5 3.5L14 14.5Z" transform="rotate(45 12 12)"/></svg>'
+        +"導航到這裡</a>"+tel+details+"</div></li>";
+    }).join("");
+    Array.prototype.forEach.call(els.lots.querySelectorAll("[data-lot]"), function(btn){
+      btn.addEventListener("click", function(){
+        var id=btn.getAttribute("data-lot");
+        state.selectedId=id;
+        renderList(); renderPins();
+        var marker=markerById[id];
+        if (marker){ marker.openPopup(); }
+        if (map) $("map").scrollIntoView({behavior:"smooth",block:"center"});
+      });
+    });
+
+    if (state.searched && rows.length===0 && !state.busy){
+      var text=(state.onlyAvailable && state.lots.length>0)
+        ? "這個範圍內目前沒有查到有空位的停車場。"
+        : "半徑 "+radiusLabel(state.radiusM)+"內沒有"+(state.vehicle==="car"?"汽車":"機車")+"停車場。";
+      els.empty.innerHTML='<div class="empty"><p>'+esc(text)+"</p>"
+        +(state.radiusM<1000 ? '<button type="button" id="widen-btn">放大到 1 公里再找</button>' : "")
+        +"</div>";
+      var widen=$("widen-btn");
+      if (widen) widen.addEventListener("click", function(){ pickRadius(1000); });
+    } else {
+      els.empty.innerHTML="";
+    }
+  }
+  function renderSummary(){
+    els.title.textContent=state.centerLabel+" · 半徑 "+radiusLabel(state.radiusM)
+      +" · "+(state.vehicle==="car"?"汽車":"機車");
+    if (!state.searched){ els.summary.textContent="查詢停車場空位中…"; return; }
+    var withSpace=state.lots.filter(function(l){return l.available!==null&&l.available>0;});
+    var nearest=withSpace.length
+      ? Math.min.apply(null, withSpace.map(function(l){return l.distanceM;})) : null;
+    var html="找到 <b>"+state.lots.length+"</b> 場停車場";
+    html+=withSpace.length
+      ? "，其中 <b>"+withSpace.length+"</b> 場有空位，最近有空位約 <b>"+nearest+" 公尺</b>"
+      : "，目前沒有查到有空位的場站";
+    if (state.updateTimeText) html+=" · 資料更新時間："+esc(state.updateTimeText);
+    if (state.stale) html+="（資料時間較舊，可能非即時，請以現場為準）";
+    html+="<br/>路邊停車格地磁空格：台北市目前無公開即時資料，路邊格位<b>狀態未知</b>，上方為停車場即時剩餘格數（說明見頁面下方）。";
+    els.summary.innerHTML=html;
+    els.sortRow.hidden=false;
+  }
+  function setBanner(html, cls){
+    els.banner.innerHTML=html ? '<p class="banner '+cls+'" role="alert">'+html+"</p>" : "";
+  }
+  function setBusy(busy){
+    state.busy=busy;
+    els.crosshairBtn.disabled=busy;
+    els.refreshBtn.disabled=busy;
+    els.crosshairText.textContent=busy ? "查詢空位中…" : "以準星位置搜尋車位";
+    els.refreshIcon.classList.toggle("spin", busy);
+  }
+
+  /* ---------- search ---------- */
+  function runSearch(center, forceAvail){
+    setBusy(true);
+    Promise.all([loadDesc(), loadAvailable(!!forceAvail)]).then(function(parts){
+      var desc=parts[0], avail=parts[1], lots=[];
+      desc.forEach(function(park){
+        var total=state.vehicle==="car" ? (park.totalcar||0) : (park.totalmotor||0);
+        if (total<=0) return;
+        var coords=parkCoords(park);
+        if (!coords) return;
+        var distanceM=haversineM(center.lat,center.lng,coords.lat,coords.lng);
+        if (distanceM>state.radiusM) return;
+        var row=avail.byId[park.id];
+        var raw=row ? (state.vehicle==="car" ? row.availablecar : row.availablemotor) : undefined;
+        lots.push({
+          id:String(park.id), name:park.name||"未命名停車場", area:park.area||"",
+          address:park.address||"", type2:park.type2||"", tel:park.tel||"",
+          payex:park.payex||"", serviceTime:park.serviceTime||"", summary:park.summary||"",
+          lat:coords.lat, lng:coords.lng, distanceM:Math.round(distanceM), total:total,
+          // -9 / missing in the source means no live count; never invent one.
+          available:(typeof raw==="number" && raw>=0) ? raw : null
+        });
+      });
+      lots.sort(function(a,b){return a.distanceM-b.distanceM;});
+      state.lots=lots.slice(0,80);
+      state.searchedCenter={lat:center.lat,lng:center.lng};
+      state.searched=true;
+      state.updateTimeText=avail.updateTime;
+      var parsed=Date.parse(avail.updateTime);
+      state.stale=!isFinite(parsed) || Date.now()-parsed>60*60*1000;
+      els.movedWarn.hidden=true;
+      setBanner(inTaipei(center.lat,center.lng) ? ""
+        : "目前空位資料只涵蓋台北市，這個位置在台北市外，結果可能為空；其他縣市之後擴充。", "amber");
+      setBusy(false);
+      renderSummary(); renderList(); renderPins();
+    }).catch(function(){
+      setBusy(false);
+      setBanner("停車場空位資料暫時抓不到（台北市停管處公開資料連線失敗），請稍後按重新整理再試。","red");
+      if (!state.searched) els.summary.textContent="查詢失敗，請檢查網路後按重新整理再試。";
+    });
+  }
+
+  /* ---------- controls ---------- */
+  function pickVehicle(v){
+    state.vehicle=v;
+    els.vehCar.setAttribute("aria-pressed", String(v==="car"));
+    els.vehMotor.setAttribute("aria-pressed", String(v==="motor"));
+    renderSummary();
+    runSearch(state.center, false);
+  }
+  function pickRadius(r){
+    state.radiusM=r;
+    Array.prototype.forEach.call(els.radii.children, function(btn){
+      btn.setAttribute("aria-pressed", String(Number(btn.getAttribute("data-radius"))===r));
+    });
+    if (circle) circle.setRadius(r);
+    renderSummary();
+    runSearch(state.center, false);
+  }
+  RADII.forEach(function(r){
+    var btn=document.createElement("button");
+    btn.type="button";
+    btn.textContent=radiusLabel(r);
+    btn.setAttribute("data-radius", String(r));
+    btn.setAttribute("aria-pressed", String(r===state.radiusM));
+    btn.addEventListener("click", function(){ pickRadius(r); });
+    els.radii.appendChild(btn);
+  });
+  els.vehCar.addEventListener("click", function(){ pickVehicle("car"); });
+  els.vehMotor.addEventListener("click", function(){ pickVehicle("motor"); });
+  els.crosshairBtn.addEventListener("click", function(){ runSearch(state.center, false); });
+  els.refreshBtn.addEventListener("click", function(){ runSearch(state.searchedCenter, true); });
+  els.sortDistance.addEventListener("click", function(){
+    state.sortMode="distance";
+    els.sortDistance.setAttribute("aria-pressed","true");
+    els.sortAvailable.setAttribute("aria-pressed","false");
+    renderList();
+  });
+  els.sortAvailable.addEventListener("click", function(){
+    state.sortMode="available";
+    els.sortDistance.setAttribute("aria-pressed","false");
+    els.sortAvailable.setAttribute("aria-pressed","true");
+    renderList();
+  });
+  els.onlyAvailable.addEventListener("change", function(){
+    state.onlyAvailable=els.onlyAvailable.checked;
+    renderList();
+  });
+
+  function showGeoMsg(text, isError){
+    els.geoMsg.textContent=text;
+    els.geoMsg.hidden=!text;
+    els.geoMsg.classList.toggle("error", !!isError);
+  }
+  els.locateBtn.addEventListener("click", function(){
+    if (!navigator.geolocation){
+      showGeoMsg("這台裝置不支援定位，請輸入地點或拖地圖選位。", true);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(function(pos){
+      var center={lat:pos.coords.latitude, lng:pos.coords.longitude};
+      state.centerLabel="我的位置";
+      showGeoMsg("");
+      flyToCenter(center, 16);
+      runSearch(center, false);
+    }, function(){
+      showGeoMsg("定位失敗（可能未允許位置權限），請輸入地點或拖地圖選位。", true);
+    }, { timeout:10000 });
+  });
+
+  els.form.addEventListener("submit", function(e){
+    e.preventDefault();
+    var q=els.query.value.trim();
+    if (!q){
+      showGeoMsg("先輸入要去的地點，例如「西門町」或「信義路五段7號」。", true);
+      return;
+    }
+    showGeoMsg("");
+    els.candidates.hidden=true;
+    els.candidates.innerHTML="";
+    els.searchBtn.disabled=true;
+    els.searchBtnText.textContent="搜尋中";
+    var params=new URLSearchParams({
+      q:q, format:"jsonv2", limit:"10", countrycodes:"tw",
+      "accept-language":"zh-TW", viewbox:"121.45,25.22,121.67,24.96", bounded:"0"
+    });
+    fetchJson(NOMINATIM_URL+"?"+params.toString(), 15000).then(function(rows){
+      var seen={}, candidates=[];
+      (rows||[]).forEach(function(row){
+        var lat=Number(row.lat), lng=Number(row.lon);
+        if (!isFinite(lat)||!isFinite(lng)) return;
+        var name=(row.name||"").trim()||q;
+        var key=name+"|"+lat.toFixed(3)+"|"+lng.toFixed(3);
+        if (seen[key]) return;
+        seen[key]=true;
+        candidates.push({name:name, displayName:row.display_name||name, lat:lat, lng:lng});
+      });
+      candidates=candidates.slice(0,6);
+      if (!candidates.length){
+        showGeoMsg("找不到這個地點，換個關鍵字（地標、捷運站、完整地址）或直接拖地圖用準星選位。");
+        return;
+      }
+      els.candidates.innerHTML=candidates.map(function(c,i){
+        return '<li><button type="button" data-cand="'+i+'"><span class="c-name">'+esc(c.name)
+          +'</span><span class="c-sub">'+esc(c.displayName)+"</span></button></li>";
+      }).join("");
+      els.candidates.hidden=false;
+      Array.prototype.forEach.call(els.candidates.querySelectorAll("[data-cand]"), function(btn){
+        btn.addEventListener("click", function(){
+          var c=candidates[Number(btn.getAttribute("data-cand"))];
+          els.candidates.hidden=true;
+          els.candidates.innerHTML="";
+          showGeoMsg("");
+          els.query.value=c.name;
+          state.centerLabel=c.name;
+          flyToCenter({lat:c.lat,lng:c.lng}, Math.max(map?map.getZoom():15,15));
+          runSearch({lat:c.lat,lng:c.lng}, false);
+        });
+      });
+    }).catch(function(){
+      showGeoMsg("地點搜尋暫時連不上，請稍後再試，或直接拖地圖用準星選位。", true);
+    }).then(function(){
+      els.searchBtn.disabled=false;
+      els.searchBtnText.textContent="搜尋";
+    });
+  });
+
+  initMap();
+  renderSummary();
+  runSearch(DEFAULT_CENTER, false);
+})();
+</script>
+</body>
+</html>
