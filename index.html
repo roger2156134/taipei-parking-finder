@@ -4,9 +4,9 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="description" content="找車位公開版：輸入目的地或移動地圖準星，依汽車／機車與半徑搜尋台北市停車場即時剩餘格數。" />
+<meta name="description" content="找車位公開版：六都停車場即時空位。台北、新北、台南即時串接（含新北、台南路邊地磁空格），桃園、台中、高雄附官方查詢。輸入目的地或移動地圖準星，依汽車／機車與半徑搜尋。" />
 <link rel="icon" href="data:," />
-<title>找車位公開版｜台北市停車場即時空位</title>
+<title>找車位公開版｜六都停車場即時空位</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
 <style>
   :root{
@@ -164,6 +164,20 @@
     .radii button{padding:0 12px}
     #map{min-height:300px}
   }
+
+  .city-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:14px}
+  .city-chips button{height:42px;border-radius:999px;border:1.5px solid var(--border);
+    background:var(--surface);color:var(--text);font-weight:800;padding:0 8px;font-size:14px;white-space:nowrap}
+  .city-chips button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+  .city-note{margin:8px 2px 0;font-size:13.5px;color:var(--dim);line-height:1.55}
+  .banner a{font-weight:900;color:inherit}
+  .road-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+  .road-list li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;
+    background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:14px}
+  .road-list a{font-weight:900;color:var(--accent);text-decoration:none;min-height:36px;
+    display:inline-flex;align-items:center}
+  .road-dot{width:14px;height:14px;border-radius:50%;background:var(--ok);
+    border:2.5px solid #fff;box-shadow:0 1px 5px rgb(0 0 0/.45)}
 </style>
 </head>
 <body>
@@ -172,7 +186,7 @@
     <div class="p-sign" aria-hidden="true">P</div>
     <div>
       <h1>找車位</h1>
-      <p>台北市停車場即時剩餘格數。按「用我的位置」找周遭車位，或輸入目的地、拖地圖準星選位。</p>
+      <p>六都停車場空位：台北、新北、台南即時串接（新北、台南含路邊地磁空格），桃園、台中、高雄附官方查詢。按「用我的位置」找周遭車位，或輸入目的地、拖地圖準星選位，城市會自動判定。</p>
     </div>
   </header>
 
@@ -182,7 +196,7 @@
         <div class="input-wrap">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
           <label for="place-query" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">輸入要去的地點</label>
-          <input id="place-query" type="search" placeholder="輸入要去的地點：西門町、台北101、地址…" autocomplete="off" maxlength="80" />
+          <input id="place-query" type="search" placeholder="輸入要去的地點：西門町、板橋車站、台南火車站…" autocomplete="off" maxlength="80" />
         </div>
         <button class="btn-primary" type="submit" id="search-btn">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
@@ -196,6 +210,8 @@
       <ul class="candidates" id="candidates" hidden></ul>
     </form>
     <div class="geo-help" id="geo-msg" role="status" hidden></div>
+    <div class="city-chips" id="city-chips" role="group" aria-label="城市切換"></div>
+    <p class="city-note" id="city-note"></p>
 
     <div class="controls">
       <div class="seg" role="group" aria-label="車種">
@@ -244,13 +260,12 @@
   </section>
 
   <section class="roadside" aria-label="路邊停車位說明">
-    <h2>路邊停車位（地磁空格）</h2>
-    <p>台北市路邊停車格的地磁即時空格目前沒有公開 API 可串接（交通部 TDX 也只有路段位置、沒有空位狀態），所以這裡不顯示假的路邊空位。路邊智慧車位可以在「北市好停車」App 的智慧車位功能查詢；本頁先把停車場的即時剩餘格數做到準。</p>
-    <a href="https://pma.gov.taipei/News_Content.aspx?n=C367863C93700356&amp;sms=72544237BBE4C5F6&amp;s=9A064CAB6910FEF8" target="_blank" rel="noopener">停管處智慧車位說明</a>
+    <h2 id="roadside-title">路邊停車位（地磁空格）</h2>
+    <div id="roadside-body"><p>查詢中…</p></div>
   </section>
 
   <footer>
-    空位資料：臺北市停車管理工程處公開資料（公民營停車場基本資料與即時剩餘車位），目前涵蓋台北市；「空位未知」表示該場站未提供即時格數，不代表沒位子。地點搜尋與地圖：<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>。距離為直線距離，實際行車路線請以導航為準。本頁不需登入、不蒐集個人資料，定位只在你的裝置上使用。
+    空位資料來源（皆為各市政府公開資料，開啟頁面時即時抓取）：台北市停車管理工程處公民營停車場基本資料與即時剩餘車位；新北市政府交通局即時停車資訊與路邊停車空位查詢（地磁車格，約每 2 分鐘更新）；臺南市政府交通局停車動態地圖（路外停車場與智慧路邊車格）。桃園、台中、高雄的即時資料目前無法由公開靜態頁跨網域串接（原因見各城市說明），本頁附官方查詢連結，不顯示假數字。「空位未知」表示該場站未提供即時格數，不代表沒位子；新北與台南未提供機車即時空位。地點搜尋與地圖：<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>。距離為直線距離，實際行車路線請以導航為準。本頁不需登入、不蒐集個人資料，定位只在你的裝置上使用。
   </footer>
 </main>
 
@@ -258,11 +273,74 @@
 <script>
 (function(){
   "use strict";
-  var DESC_URL = "https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_alldesc.json";
-  var AVAILABLE_URL = "https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_allavailable.json";
   var NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
   var RADII = [100, 300, 500, 1000];
   var DEFAULT_CENTER = { lat: 25.0478, lng: 121.5175 };
+
+  /* Six special municipalities. live=true means the city publishes a feed a
+     browser can read cross-origin without a key (verified 2026-12-16):
+     Taipei TCMSV blob, New Taipei apiatis, Tainan parkmap.
+     Taoyuan's feed is live but its open-data platform only allows its own
+     origin (CORS); Taichung's platform snapshot is a stale occupancy lamp
+     and exact live counts sit behind TDX keys / the city app; Kaohsiung's
+     live map has no verified cross-origin open API. Those three get an
+     honest explanation plus the official query link instead of fake data. */
+  var CITIES = [
+    { key:"taipei", name:"台北市", short:"台北", live:true,
+      center:{lat:25.0478,lng:121.5175}, centerLabel:"台北車站",
+      source:"臺北市停車管理工程處公開資料",
+      official:"https://pma.gov.taipei/", officialName:"北市好停車／停管處" },
+    { key:"newtaipei", name:"新北市", short:"新北", live:true,
+      center:{lat:25.0143,lng:121.4637}, centerLabel:"板橋車站",
+      source:"新北市政府交通局即時停車資訊（apiatis）",
+      official:"https://atis.ntpc.gov.tw/", officialName:"新北市即時交通資訊網" },
+    { key:"taoyuan", name:"桃園市", short:"桃園", live:false,
+      center:{lat:24.9896,lng:121.3130}, centerLabel:"桃園車站",
+      source:"桃園市交通局路外停車資訊（開放平台不允許跨網域讀取）",
+      official:"https://opendata.tycg.gov.tw/datalist/f4cc0b12-86ac-40f9-8745-885bddc18f79",
+      officialName:"桃園資料開放平台・路外停車資訊",
+      noFeed:"桃園市有每分鐘更新的路外停車場即時剩餘車位開放資料，但桃園資料開放平台只允許自家網站跨網域讀取（CORS 限制），這個靜態頁面無法直接串接，所以這裡不顯示桃園的空位數字，避免拿舊資料騙你。請用下方官方連結查詢桃園即時空位；搜尋範圍若跨到新北或台北，仍會顯示那邊的停車場。" },
+    { key:"taichung", name:"台中市", short:"台中", live:false,
+      center:{lat:24.1372,lng:120.6869}, centerLabel:"台中車站",
+      source:"臺中市政府交通局（精確即時格數需 TDX 金鑰或台中交通網 App）",
+      official:"https://opendata.taichung.gov.tw/search/0e5f8d89-1392-4375-8ba3-a9b95789aeac",
+      officialName:"臺中市資料開放平臺・路外剩餘車位",
+      noFeed:"台中市開放平台的「路外剩餘車位」只有滿車率燈號、不是精確格數，而且平台上的是非即時快照；精確的即時剩餘格數在交通部 TDX（需要 API 金鑰，公開靜態頁不能放金鑰）和「台中交通網」App 裡。所以這裡不顯示台中的空位數字，請用台中交通網 App 或下方官方資料集查詢。" },
+    { key:"tainan", name:"台南市", short:"台南", live:true,
+      center:{lat:22.9971,lng:120.2126}, centerLabel:"台南車站",
+      source:"臺南市政府交通局停車動態地圖（parkmap）",
+      official:"https://parkmap.tainan.gov.tw/api/map", officialName:"臺南市停車動態地圖" },
+    { key:"kaohsiung", name:"高雄市", short:"高雄", live:false,
+      center:{lat:22.6396,lng:120.3021}, centerLabel:"高雄車站",
+      source:"高雄市政府交通局公有停車場服務資訊網",
+      official:"https://kpp.tbkc.gov.tw/ParkingLocation/ParkingLocation",
+      officialName:"高雄市公有停車場服務資訊網",
+      noFeed:"高雄市的即時空位（路邊智慧車格＋停車場剩餘格數）在交通局「公有停車場服務資訊網」，目前沒有找到可讓其他網站跨網域串接的開放 API，所以這裡不顯示高雄的空位數字。請用下方官方連結查詢高雄即時空位。" }
+  ];
+  function cityByKey(key){
+    for (var i=0;i<CITIES.length;i++) if (CITIES[i].key===key) return CITIES[i];
+    return null;
+  }
+  // Approximate bounding boxes, only for labelling + choosing feeds.
+  // Taipei/New Taipei lots are always fetched together in the north, so a
+  // border mislabel never hides nearby lots.
+  function detectCity(lat,lng){
+    if (lat>=24.55 && lat<=25.35 && lng>=120.95 && lng<=121.80){
+      if (lng<121.35 && lat<25.10) return "taoyuan";
+      if ((lat>=25.03 && lng>=121.46) || (lat>=24.96 && lng>=121.56)) return "taipei";
+      return "newtaipei";
+    }
+    if (lat>=24.05 && lat<=24.45 && lng>=120.45 && lng<=121.05) return "taichung";
+    if (lat>=22.85 && lat<=23.45 && lng>=120.00 && lng<=120.70) return "tainan";
+    if (lat>=22.45 && lat<22.92 && lng>=120.15 && lng<=120.95) return "kaohsiung";
+    return null;
+  }
+  function feedsFor(center){
+    var key=detectCity(center.lat,center.lng);
+    if (key==="taipei"||key==="newtaipei"||key==="taoyuan") return ["taipei","newtaipei"];
+    if (key==="tainan") return ["tainan"];
+    return [];
+  }
 
   var state = {
     vehicle: "car", radiusM: 500,
@@ -270,7 +348,8 @@
     searchedCenter: { lat: DEFAULT_CENTER.lat, lng: DEFAULT_CENTER.lng },
     centerLabel: "台北車站", lots: [], sortMode: "distance",
     onlyAvailable: false, selectedId: null, busy: false,
-    updateTimeText: "", stale: false, searched: false
+    cityKey: "taipei", sources: [], searched: false, feedFailed: false,
+    roadside: { status:"idle", cells:[], total:0, empty:0, note:"", cityKey:null }
   };
 
   var $ = function(id){ return document.getElementById(id); };
@@ -279,13 +358,15 @@
     searchBtnText: $("search-btn-text"), locateBtn: $("locate-btn"),
     locateText: $("locate-text"), locateIcon: $("locate-icon"),
     candidates: $("candidates"), geoMsg: $("geo-msg"),
+    cityChips: $("city-chips"), cityNote: $("city-note"),
     vehCar: $("veh-car"), vehMotor: $("veh-motor"), radii: $("radii"),
     crosshairBtn: $("crosshair-btn"), crosshairText: $("crosshair-text"),
     movedWarn: $("moved-warn"), title: $("results-title"),
     refreshBtn: $("refresh-btn"), refreshIcon: $("refresh-icon"),
     banner: $("banner-slot"), summary: $("summary"), sortRow: $("sort-row"),
     sortDistance: $("sort-distance"), sortAvailable: $("sort-available"),
-    onlyAvailable: $("only-available"), empty: $("empty-slot"), lots: $("lots")
+    onlyAvailable: $("only-available"), empty: $("empty-slot"), lots: $("lots"),
+    roadsideTitle: $("roadside-title"), roadsideBody: $("roadside-body")
   };
 
   function esc(s){
@@ -295,16 +376,18 @@
   }
   function fmtDist(m){ return m < 1000 ? m + " 公尺" : (m/1000).toFixed(2) + " 公里"; }
   function radiusLabel(r){ return r === 1000 ? "1 公里" : r + " 公尺"; }
-  function inTaipei(lat,lng){ return lat>=24.96 && lat<=25.22 && lng>=121.45 && lng<=121.67; }
   function availClass(lot){
     if (lot.available === null) return "unknown";
     if (lot.available === 0) return "full";
     if (lot.available <= 5 || lot.available / Math.max(lot.total,1) < 0.05) return "low";
     return "ok";
   }
-
-  /* ---------- data (fetched live in the browser; source allows CORS) ---------- */
-  var descPromise = null, availCache = null;
+  function haversineM(lat1,lng1,lat2,lng2){
+    var r=6371000, dLat=(lat2-lat1)*Math.PI/180, dLng=(lng2-lng1)*Math.PI/180;
+    var a=Math.sin(dLat/2)*Math.sin(dLat/2)
+      +Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)*Math.sin(dLng/2);
+    return 2*r*Math.asin(Math.sqrt(a));
+  }
   function fetchJson(url, timeoutMs){
     var controller = ("AbortController" in window) ? new AbortController() : null;
     var timer = controller ? setTimeout(function(){ controller.abort(); }, timeoutMs) : null;
@@ -315,31 +398,34 @@
         return res.json();
       }, function(err){ if (timer) clearTimeout(timer); throw err; });
   }
-  function loadDesc(){
-    if (!descPromise){
-      descPromise = fetchJson(DESC_URL, 30000).then(function(payload){
-        var parks = (payload && payload.data && payload.data.park) || [];
-        if (!parks.length) throw new Error("empty desc");
-        return parks;
-      }).catch(function(err){ descPromise = null; throw err; });
-    }
-    return descPromise;
+  function numOrNull(v){
+    var n = (v===null||v===undefined||v==="") ? NaN : Number(v);
+    return (isFinite(n) && n>=0) ? n : null;
   }
-  function loadAvailable(force){
-    if (!force && availCache && Date.now() - availCache.at < 45000)
-      return Promise.resolve(availCache);
-    return fetchJson(AVAILABLE_URL, 30000).then(function(payload){
-      var parks = (payload && payload.data && payload.data.park) || [];
-      if (!parks.length) throw new Error("empty available");
-      var byId = {};
-      parks.forEach(function(p){ byId[p.id] = p; });
-      availCache = { at: Date.now(),
-        updateTime: (payload.data && payload.data.UPDATETIME) || "", byId: byId };
-      return availCache;
-    });
+  function staleOf(timeText){
+    var raw=String(timeText||"").trim();
+    if (!raw) return true;
+    // Taipei: "Wed Dec 16 21:05:00 CST 2026"; NTPC/Tainan: "2026-12-16 21:05:00".
+    var parsed=Date.parse(raw.replace(" CST "," +0800 "));
+    if (!isFinite(parsed)) parsed=Date.parse(raw.replace(" ","T")+"+08:00");
+    if (!isFinite(parsed)) return false; // unparseable: show time, don't claim stale
+    return Date.now()-parsed>60*60*1000;
   }
 
-  // TWD97 (EPSG:3826) -> WGS84, inverse transverse Mercator.
+  /* ---------- city feeds (fetched live in the browser) ---------- */
+  var feedCache = {}; // key -> {at, promise}
+  function cachedFeed(key, force, loader){
+    var hit=feedCache[key];
+    if (!force && hit && Date.now()-hit.at<45000) return hit.promise;
+    var promise=loader().catch(function(err){
+      if (feedCache[key] && feedCache[key].promise===promise) delete feedCache[key];
+      throw err;
+    });
+    feedCache[key]={at:Date.now(), promise:promise};
+    return promise;
+  }
+
+  // Taipei: TCMSV desc + available on Azure blob (CORS open).
   function twd97ToWgs84(x, y){
     var a=6378137.0, f=1/298.257222101, k0=0.9999, lon0=121*Math.PI/180, fe=250000;
     var e2=f*(2-f), ep2=e2/(1-e2), m=y/k0;
@@ -361,7 +447,7 @@
       +(5-2*c1+28*t1-8*c1*c1+8*ep2+24*t1*t1)*Math.pow(d,5)/120)/cosFp;
     return { lat: lat*180/Math.PI, lng: lng*180/Math.PI };
   }
-  function parkCoords(park){
+  function taipeiCoords(park){
     var info = park.EntranceCoord && park.EntranceCoord.EntrancecoordInfo
       && park.EntranceCoord.EntrancecoordInfo[0];
     if (info && info.Xcod && info.Ycod){
@@ -373,15 +459,209 @@
     if (isFinite(x) && isFinite(y) && x>0 && y>0) return twd97ToWgs84(x,y);
     return null;
   }
-  function haversineM(lat1,lng1,lat2,lng2){
-    var r=6371000, dLat=(lat2-lat1)*Math.PI/180, dLng=(lng2-lng1)*Math.PI/180;
-    var a=Math.sin(dLat/2)*Math.sin(dLat/2)
-      +Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)*Math.sin(dLng/2);
-    return 2*r*Math.asin(Math.sqrt(a));
+  function fetchText(url, timeoutMs){
+    var controller = ("AbortController" in window) ? new AbortController() : null;
+    var timer = controller ? setTimeout(function(){ controller.abort(); }, timeoutMs) : null;
+    return fetch(url, controller ? { signal: controller.signal } : {})
+      .then(function(res){
+        if (timer) clearTimeout(timer);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.text();
+      }, function(err){ if (timer) clearTimeout(timer); throw err; });
+  }
+  // The JSON version of this feed stopped updating (2026-10-19); the XML
+  // version on the same blob host is live and CORS-open, so parse that.
+  function loadTaipei(force){
+    return cachedFeed("taipei", force, function(){
+      var base="https://tcgbusfs.blob.core.windows.net/blobtcmsv/";
+      return Promise.all([
+        fetchText(base+"TCMSV_alldesc.xml", 30000),
+        fetchText(base+"TCMSV_allavailable.xml", 30000)
+      ]).then(function(texts){
+        var parser=new DOMParser();
+        var descDoc=parser.parseFromString(texts[0], "text/xml");
+        var availDoc=parser.parseFromString(texts[1], "text/xml");
+        function field(el, tag){
+          var node=el.getElementsByTagName(tag)[0];
+          return node ? (node.textContent||"").trim() : "";
+        }
+        var byId={};
+        Array.prototype.forEach.call(availDoc.getElementsByTagName("PARK"), function(el){
+          byId[field(el,"ID")]={ car:field(el,"AVAILABLECAR"), motor:field(el,"AVAILABLEMOTOR") };
+        });
+        var lots=[];
+        Array.prototype.forEach.call(descDoc.getElementsByTagName("PARK"), function(el){
+          var x=Number(field(el,"TW97X")), y=Number(field(el,"TW97Y"));
+          if (!isFinite(x)||!isFinite(y)||x<=0||y<=0) return;
+          var coords=twd97ToWgs84(x,y);
+          var row=byId[field(el,"ID")]||{};
+          lots.push({
+            id:"taipei-"+field(el,"ID"), cityKey:"taipei", cityName:"台北市",
+            name:field(el,"NAME")||"未命名停車場", area:field(el,"AREA"),
+            address:field(el,"ADDRESS"), tel:field(el,"TEL"),
+            payex:field(el,"PAYEX"), serviceTime:field(el,"SERVICETIME"),
+            summary:field(el,"SUMMARY"), type2:field(el,"TYPE2"),
+            lat:coords.lat, lng:coords.lng,
+            totalCar:Number(field(el,"TOTALCAR"))||0,
+            totalMotor:Number(field(el,"TOTALMOTOR"))||0,
+            // -9 / missing in the source means no live count; never invent one.
+            availCar:numOrNull(row.car), availMotor:numOrNull(row.motor)
+          });
+        });
+        if (!lots.length) throw new Error("empty taipei");
+        var updateNode=availDoc.getElementsByTagName("UPDATETIME")[0];
+        return { lots:lots, updateText:updateNode?(updateNode.textContent||"").trim():"" };
+      });
+    });
+  }
+
+  // New Taipei: apiatis parkinglot list already carries availableCar +
+  // updateTime. availableMotor is always null in this feed.
+  function loadNewTaipei(force){
+    return cachedFeed("newtaipei", force, function(){
+      return fetchJson("https://apiatis.ntpc.gov.tw/ntpc-api/Parking/Parkinglot/NewTaipeiCity", 30000)
+        .then(function(rows){
+          if (!rows || !rows.length) throw new Error("empty newtaipei");
+          var lots=[], maxUpdate="";
+          rows.forEach(function(p){
+            var lat=Number(p.lat), lng=Number(p.lon);
+            if (!isFinite(lat)||!isFinite(lng)) return;
+            var availCar=numOrNull(p.availableCar);
+            if (availCar!==null && p.updateTime && p.updateTime>maxUpdate) maxUpdate=p.updateTime;
+            lots.push({
+              id:"newtaipei-"+p.id, cityKey:"newtaipei", cityName:"新北市",
+              name:p.name||"未命名停車場", area:p.area||"", address:p.address||"",
+              tel:/^[0-9()\- ]{7,}$/.test(p.tel||"") ? p.tel : "",
+              payex:p.rate||"", serviceTime:p.serviceTime||"",
+              summary:p.summary||"", type2:"",
+              lat:lat, lng:lng,
+              totalCar:p.totalCar||0, totalMotor:p.totalMotor||0,
+              availCar:availCar, availMotor:numOrNull(p.availableMotor)
+            });
+          });
+          return { lots:lots, updateText:maxUpdate };
+        });
+    });
+  }
+
+  // Tainan: parkmap lots. parking_space_instant is the live car count
+  // (-1 = not reported); no live motorcycle count.
+  function loadTainan(force){
+    return cachedFeed("tainan", force, function(){
+      return fetchJson("https://parkmap.tainan.gov.tw/api/parkings", 30000)
+        .then(function(payload){
+          var rows=(payload&&payload.data)||[];
+          if (!rows.length) throw new Error("empty tainan");
+          var lots=[], maxUpdate="";
+          rows.forEach(function(p){
+            var parts=String(p.parking_coordinate||"").split(/[，,]/);
+            var lat=Number(parts[0]), lng=Number(parts[1]);
+            if (!isFinite(lat)||!isFinite(lng)) return;
+            var instant=numOrNull(p.parking_space_instant);
+            var totalCar=p.parking_space_car||0;
+            if (instant!==null && totalCar>0 && instant>totalCar) instant=totalCar;
+            if (instant!==null && p.uptime && p.uptime>maxUpdate) maxUpdate=p.uptime;
+            lots.push({
+              id:"tainan-"+p.parking_id, cityKey:"tainan", cityName:"台南市",
+              name:p.parking_name||"未命名停車場", area:"", address:p.parking_address||"",
+              tel:p.phone_number||"", payex:p.charge_rate||"",
+              serviceTime:p.charge_time||"", summary:"", type2:p.parking_type||"",
+              lat:lat, lng:lng,
+              totalCar:totalCar, totalMotor:p.parking_space_motor||0,
+              availCar:instant, availMotor:null
+            });
+          });
+          return { lots:lots, updateText:maxUpdate };
+        });
+    });
+  }
+  var FEED_LOADERS = { taipei:loadTaipei, newtaipei:loadNewTaipei, tainan:loadTainan };
+
+  /* ---------- roadside (geomagnetic) feeds ---------- */
+  // New Taipei roadside cells: data.ntpc dataset, parkingstatus 1=empty
+  // 2=occupied 3=free-period 4=suspended 5=construction (legend from the
+  // city's ATIS frontend). Paged 1000 at a time; cached 2 minutes.
+  var ntpcRoadsideCache=null;
+  function loadNtpcRoadside(force){
+    if (!force && ntpcRoadsideCache && Date.now()-ntpcRoadsideCache.at<120000)
+      return ntpcRoadsideCache.promise;
+    var base="https://data.ntpc.gov.tw/api/datasets/54a507c4-c038-41b5-bf60-bbecb9d052c6/json";
+    var all=[];
+    function fetchPage(page){
+      return fetchJson(base+"?page="+page+"&size=1000", 25000)
+        .then(function(rows){ return Array.isArray(rows)?rows:[]; });
+    }
+    function batch(start){
+      var pages=[], i;
+      for (i=0;i<6;i++) pages.push(fetchPage(start+i));
+      return Promise.all(pages).then(function(results){
+        var done=false;
+        results.forEach(function(rows){
+          all=all.concat(rows);
+          if (rows.length<1000) done=true;
+        });
+        if (done || start+6>=42) return all;
+        return batch(start+6);
+      });
+    }
+    var promise=batch(0).then(function(rows){
+      if (!rows.length) throw new Error("empty ntpc roadside");
+      return rows;
+    }).catch(function(err){
+      if (ntpcRoadsideCache && ntpcRoadsideCache.promise===promise) ntpcRoadsideCache=null;
+      throw err;
+    });
+    ntpcRoadsideCache={at:Date.now(), promise:promise};
+    return promise;
+  }
+  function ntpcRoadsideCells(rows, center){
+    var cells=[], total=0, empty=0;
+    rows.forEach(function(r){
+      if (String(r.name||"").indexOf("汽車")!==0) return;
+      if (String(r.name||"").indexOf("專用")>=0) return; // reserved bays
+      var lat=Number(r.latitude), lng=Number(r.longitude);
+      if (!isFinite(lat)||!isFinite(lng)) return;
+      var d=haversineM(center.lat,center.lng,lat,lng);
+      if (d>state.radiusM) return;
+      total++;
+      var isEmpty=String(r.parkingstatus)==="1";
+      if (isEmpty){
+        empty++;
+        cells.push({ lat:lat, lng:lng, roadName:r.roadname||"", cellId:r.cellid||"",
+          distanceM:Math.round(d), payText:r.paycash||"", hourText:r.hour||"" });
+      }
+    });
+    cells.sort(function(a,b){return a.distanceM-b.distanceM;});
+    return { cells:cells.slice(0,60), total:total, empty:empty };
+  }
+  // Tainan roadside cells: parkmap returns the nearest spaces for a point;
+  // parked 0=empty 1=occupied.
+  function loadTainanRoadside(center){
+    return fetchJson("https://parkmap.tainan.gov.tw/api/spaces?lat="
+      +center.lat+"&lng="+center.lng, 25000)
+      .then(function(payload){
+        var rows=(payload&&payload.data)||[];
+        var cells=[], total=0, empty=0;
+        rows.forEach(function(r){
+          var lat=Number(r.space_lat), lng=Number(r.space_lng);
+          if (!isFinite(lat)||!isFinite(lng)) return;
+          var d=haversineM(center.lat,center.lng,lat,lng);
+          if (d>state.radiusM) return;
+          total++;
+          if (Number(r.parked)===0){
+            empty++;
+            cells.push({ lat:lat, lng:lng, roadName:r.road_name||"",
+              cellId:r.space_id||"", distanceM:Math.round(d), payText:"", hourText:"" });
+          }
+        });
+        cells.sort(function(a,b){return a.distanceM-b.distanceM;});
+        return { cells:cells.slice(0,60), total:total, empty:empty,
+          capped: rows.length>=50 };
+      });
   }
 
   /* ---------- map ---------- */
-  var map=null, circle=null, markerLayer=null, markerById={}, programmaticMove=false;
+  var map=null, circle=null, markerLayer=null, roadsideLayer=null, markerById={}, programmaticMove=false;
   var userLayer=null;
   function initMap(){
     if (typeof L === "undefined"){
@@ -398,6 +678,7 @@
       fillColor:"#0b4da2", fillOpacity:0.07
     }).addTo(map);
     markerLayer = L.layerGroup().addTo(map);
+    roadsideLayer = L.layerGroup().addTo(map);
     userLayer = L.layerGroup().addTo(map);
     map.on("move", function(){
       if (programmaticMove) return;
@@ -417,6 +698,7 @@
         || Math.abs(c.lng-state.searchedCenter.lng)>0.0001;
       els.movedWarn.hidden=!moved;
       if (moved) state.centerLabel="準星位置";
+      renderCityChips(detectCity(c.lat,c.lng));
     });
   }
   function flyToCenter(center, zoom){
@@ -453,6 +735,20 @@
       marker.addTo(markerLayer);
       markerById[lot.id]=marker;
     });
+    if (roadsideLayer){
+      roadsideLayer.clearLayers();
+      if (state.roadside.status==="ok"){
+        state.roadside.cells.forEach(function(cell){
+          L.marker([cell.lat,cell.lng],{
+            icon:L.divIcon({ className:"", html:'<div class="road-dot" title="路邊空位"></div>',
+              iconSize:[14,14], iconAnchor:[7,7] }),
+            title:"路邊空位 "+(cell.roadName||"")
+          }).bindPopup("<strong>路邊空位</strong><br/>"+esc(cell.roadName)
+            +(cell.cellId?" · 車格 "+esc(cell.cellId):"")
+            +" · "+fmtDist(cell.distanceM)).addTo(roadsideLayer);
+        });
+      }
+    }
   }
 
   /* ---------- rendering ---------- */
@@ -481,7 +777,7 @@
       else
         badge='<span class="big">剩 '+lot.available+' 格</span><span class="small">總 '+lot.total+' 格'
           +(cls==="low"?" · 快滿了":"")+'</span>';
-      var meta=[lot.area, lot.address].filter(Boolean).join(" · ");
+      var meta=[lot.cityName, lot.area, lot.address].filter(Boolean).join(" · ");
       var details="";
       var rowsD=[];
       if (lot.payex) rowsD.push(["費率",lot.payex]);
@@ -522,11 +818,20 @@
     });
 
     if (state.searched && rows.length===0 && !state.busy){
-      var text=(state.onlyAvailable && state.lots.length>0)
-        ? "這個範圍內目前沒有查到有空位的停車場。"
-        : "半徑 "+radiusLabel(state.radiusM)+"內沒有"+(state.vehicle==="car"?"汽車":"機車")+"停車場。";
+      var city=cityByKey(state.cityKey);
+      var text;
+      if (city && !city.live)
+        text=city.name+"目前無法在本頁即時查詢空位（原因與官方連結見上方說明）。";
+      else if (!city)
+        text="這個位置不在六都範圍內，目前沒有可串接的即時空位資料。";
+      else if (state.feedFailed && state.lots.length===0)
+        text="空位資料查詢失敗，無法確認附近是否有停車場，請稍後按「重新整理空位」再試。";
+      else if (state.onlyAvailable && state.lots.length>0)
+        text="這個範圍內目前沒有查到有空位的停車場。";
+      else
+        text="半徑 "+radiusLabel(state.radiusM)+"內沒有"+(state.vehicle==="car"?"汽車":"機車")+"停車場。";
       els.empty.innerHTML='<div class="empty"><p>'+esc(text)+"</p>"
-        +(state.radiusM<1000 ? '<button type="button" id="widen-btn">放大到 1 公里再找</button>' : "")
+        +(state.radiusM<1000 && city && city.live && !state.feedFailed ? '<button type="button" id="widen-btn">放大到 1 公里再找</button>' : "")
         +"</div>";
       var widen=$("widen-btn");
       if (widen) widen.addEventListener("click", function(){ pickRadius(1000); });
@@ -535,24 +840,35 @@
     }
   }
   function renderSummary(){
-    els.title.textContent=state.centerLabel+" · 半徑 "+radiusLabel(state.radiusM)
+    var city=cityByKey(state.cityKey);
+    els.title.textContent=state.centerLabel
+      +(city ? "（"+city.name+"）" : "")
+      +" · 半徑 "+radiusLabel(state.radiusM)
       +" · "+(state.vehicle==="car"?"汽車":"機車");
     if (!state.searched){ els.summary.textContent="查詢停車場空位中…"; return; }
     var withSpace=state.lots.filter(function(l){return l.available!==null&&l.available>0;});
     var nearest=withSpace.length
       ? Math.min.apply(null, withSpace.map(function(l){return l.distanceM;})) : null;
-    var html="找到 <b>"+state.lots.length+"</b> 場停車場";
-    html+=withSpace.length
+    var html=(state.feedFailed && state.lots.length===0)
+      ? "空位資料查詢失敗，無法確認附近停車場"
+      : "找到 <b>"+state.lots.length+"</b> 場停車場";
+    html+=(state.feedFailed && state.lots.length===0) ? "" : withSpace.length
       ? "，其中 <b>"+withSpace.length+"</b> 場有空位，最近有空位約 <b>"+nearest+" 公尺</b>"
       : "，目前沒有查到有空位的場站";
-    if (state.updateTimeText) html+=" · 資料更新時間："+esc(state.updateTimeText);
-    if (state.stale) html+="（資料時間較舊，可能非即時，請以現場為準）";
-    html+="<br/>路邊停車格地磁空格：台北市目前無公開即時資料，路邊格位<b>狀態未知</b>，上方為停車場即時剩餘格數（說明見頁面下方）。";
+    state.sources.forEach(function(s){
+      html+="<br/>資料來源："+esc(s.name)
+        +(s.updateText ? " · 更新時間 "+esc(s.updateText) : "")
+        +(s.stale ? "（資料時間較舊，可能非即時，請以現場為準）" : "");
+    });
+    if (state.vehicle==="motor" && (state.cityKey==="newtaipei"||state.cityKey==="tainan"))
+      html+="<br/>"+(city?city.name:"")+"資料未提供機車即時空位，下方機車場站顯示總格數、空位未知，不代表沒位子。";
     els.summary.innerHTML=html;
     els.sortRow.hidden=false;
   }
-  function setBanner(html, cls){
-    els.banner.innerHTML=html ? '<p class="banner '+cls+'" role="alert">'+html+"</p>" : "";
+  function setBanners(list){
+    els.banner.innerHTML=list.map(function(b){
+      return '<p class="banner '+b.cls+'" role="alert">'+b.html+"</p>";
+    }).join("");
   }
   function setBusy(busy){
     state.busy=busy;
@@ -561,55 +877,176 @@
     els.crosshairText.textContent=busy ? "查詢空位中…" : "以準星位置搜尋車位";
     els.refreshIcon.classList.toggle("spin", busy);
   }
+  function renderCityChips(activeKey){
+    Array.prototype.forEach.call(els.cityChips.children, function(btn){
+      btn.setAttribute("aria-pressed", String(btn.getAttribute("data-city")===activeKey));
+    });
+    var city=cityByKey(activeKey);
+    els.cityNote.textContent=city
+      ? "目前位置判定為"+city.name+(city.live ? "，已串接即時空位。" : "，即時空位請用官方查詢（見下方說明）。")
+        +((activeKey==="taipei"||activeKey==="newtaipei"||activeKey==="taoyuan")
+          ? "雙北邊界附近會同時查台北與新北。" : "")
+      : "目前位置不在六都範圍內；點上方城市可跳到該市查詢。";
+  }
+  function renderRoadside(){
+    var city=cityByKey(state.cityKey);
+    var r=state.roadside;
+    els.roadsideTitle.textContent="路邊停車位（地磁空格）"+(city?" · "+city.name:"");
+    if (state.vehicle==="motor"){
+      els.roadsideBody.innerHTML="<p>路邊地磁空格資料目前只有汽車格；機車請看上方停車場清單。</p>";
+      return;
+    }
+    if (r.status==="loading"){
+      els.roadsideBody.innerHTML="<p>查詢路邊地磁空格中…（新北市資料量較大，可能需要幾秒）</p>";
+      return;
+    }
+    if (r.status==="ok"){
+      var html="<p>半徑 "+radiusLabel(state.radiusM)+"內路邊汽車格共 <b>"+r.total
+        +"</b> 格，其中地磁顯示<b>空位 "+r.empty+" 格</b>"
+        +(r.capped?"（官方 API 只回傳最近 50 格，範圍內總數可能更多）":"")
+        +"。地圖上綠點是空位位置，狀態每約 2 分鐘更新，實際以現場為準。</p>";
+      if (r.cells.length){
+        html+='<ul class="road-list">'+r.cells.slice(0,8).map(function(c){
+          return "<li><span><b>"+esc(c.roadName||"路邊車格")+"</b>"
+            +(c.cellId?" 車格 "+esc(c.cellId):"")
+            +(c.payText?" · "+esc(c.payText):"")
+            +(c.hourText?" · 收費 "+esc(c.hourText):"")
+            +"</span><span>"+fmtDist(c.distanceM)+"</span>"
+            +'<a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination='
+            +c.lat+","+c.lng+'&travelmode=driving">導航</a></li>';
+        }).join("")+"</ul>";
+      } else if (r.total>0){
+        html+="<p>這個範圍內的路邊格目前地磁都顯示有車，可以放大半徑或看上方停車場。</p>";
+      } else {
+        html+="<p>這個範圍內沒有地磁路邊格資料，可以放大半徑再找。</p>";
+      }
+      els.roadsideBody.innerHTML=html;
+      return;
+    }
+    if (r.status==="error"){
+      els.roadsideBody.innerHTML="<p>路邊地磁空格資料暫時抓不到，請稍後按「重新整理空位」再試"
+        +(city?'，或用官方查詢：<a href="'+esc(city.official)+'" target="_blank" rel="noopener">'
+          +esc(city.officialName)+"</a>":"")+"。</p>";
+      return;
+    }
+    // No roadside feed for this city: explain honestly, link official.
+    var notes={
+      taipei:"台北市路邊停車格的地磁即時空格目前沒有公開 API 可串接（交通部 TDX 也只有路段位置、沒有空位狀態），所以這裡不顯示假的路邊空位。路邊智慧車位可以在「北市好停車」App 的智慧車位功能查詢。",
+      taoyuan:"桃園市路邊停車即時空位請用桃園即時交通服務網查詢；本頁目前無法跨網域串接桃園的即時資料（見上方說明）。",
+      taichung:"台中市路邊地磁車格即時空位在「台中交通網」App 查詢；本頁目前無法串接台中的即時格數（見上方說明）。",
+      kaohsiung:"高雄市路邊智慧車格即時空位在交通局「公有停車場服務資訊網」查詢；本頁目前無法串接高雄的即時資料（見上方說明）。"
+    };
+    var note=notes[state.cityKey]
+      || "這個位置不在六都範圍內，沒有可串接的路邊地磁空格資料。新北市與台南市的路邊地磁空位可以在本頁直接查詢。";
+    els.roadsideBody.innerHTML="<p>"+esc(note)+"</p>"
+      +(city?'<a href="'+esc(city.official)+'" target="_blank" rel="noopener">'
+        +esc(city.officialName)+"</a>":"");
+  }
 
   /* ---------- search ---------- */
-  function runSearch(center, forceAvail){
+  function runSearch(center, force){
+    state.cityKey=detectCity(center.lat,center.lng);
+    renderCityChips(state.cityKey);
+    var city=cityByKey(state.cityKey);
+    var feedKeys=feedsFor(center);
     setBusy(true);
-    Promise.all([loadDesc(), loadAvailable(!!forceAvail)]).then(function(parts){
-      var desc=parts[0], avail=parts[1], lots=[];
-      desc.forEach(function(park){
-        var total=state.vehicle==="car" ? (park.totalcar||0) : (park.totalmotor||0);
-        if (total<=0) return;
-        var coords=parkCoords(park);
-        if (!coords) return;
-        var distanceM=haversineM(center.lat,center.lng,coords.lat,coords.lng);
-        if (distanceM>state.radiusM) return;
-        var row=avail.byId[park.id];
-        var raw=row ? (state.vehicle==="car" ? row.availablecar : row.availablemotor) : undefined;
-        lots.push({
-          id:String(park.id), name:park.name||"未命名停車場", area:park.area||"",
-          address:park.address||"", type2:park.type2||"", tel:park.tel||"",
-          payex:park.payex||"", serviceTime:park.serviceTime||"", summary:park.summary||"",
-          lat:coords.lat, lng:coords.lng, distanceM:Math.round(distanceM), total:total,
-          // -9 / missing in the source means no live count; never invent one.
-          available:(typeof raw==="number" && raw>=0) ? raw : null
+    var jobs=feedKeys.map(function(key){
+      return FEED_LOADERS[key](!!force).then(
+        function(result){ return {key:key, result:result}; },
+        function(){ return {key:key, error:true}; });
+    });
+    Promise.all(jobs).then(function(parts){
+      var lots=[], sources=[], banners=[], anyFeedError=false;
+      parts.forEach(function(part){
+        var feedCity=cityByKey(part.key);
+        if (part.error){
+          anyFeedError=true;
+          banners.push({cls:"red", html:esc(feedCity.name)
+            +"停車場空位資料暫時抓不到，請稍後按重新整理再試。"});
+          return;
+        }
+        var inRadius=0;
+        part.result.lots.forEach(function(base){
+          var total=state.vehicle==="car" ? base.totalCar : base.totalMotor;
+          if (total<=0) return;
+          var distanceM=haversineM(center.lat,center.lng,base.lat,base.lng);
+          if (distanceM>state.radiusM) return;
+          inRadius++;
+          lots.push({
+            id:base.id, cityName:base.cityName, name:base.name, area:base.area,
+            address:base.address, tel:base.tel, payex:base.payex,
+            serviceTime:base.serviceTime, summary:base.summary, type2:base.type2,
+            lat:base.lat, lng:base.lng, distanceM:Math.round(distanceM), total:total,
+            available:state.vehicle==="car" ? base.availCar : base.availMotor
+          });
         });
+        if (inRadius>0 || part.key===state.cityKey)
+          sources.push({ name:feedCity.source, updateText:part.result.updateText,
+            stale:staleOf(part.result.updateText) });
       });
       lots.sort(function(a,b){return a.distanceM-b.distanceM;});
+      state.feedFailed=anyFeedError;
       state.lots=lots.slice(0,80);
+      state.sources=sources;
       state.searchedCenter={lat:center.lat,lng:center.lng};
       state.searched=true;
-      state.updateTimeText=avail.updateTime;
-      var parsed=Date.parse(avail.updateTime);
-      state.stale=!isFinite(parsed) || Date.now()-parsed>60*60*1000;
       els.movedWarn.hidden=true;
-      setBanner(inTaipei(center.lat,center.lng) ? ""
-        : "目前空位資料只涵蓋台北市，這個位置在台北市外，結果可能為空；其他縣市之後擴充。", "amber");
+      if (city && !city.live)
+        banners.unshift({cls:"amber", html:esc(city.noFeed)
+          +' <a href="'+esc(city.official)+'" target="_blank" rel="noopener">'
+          +esc(city.officialName)+"</a>"});
+      else if (!city)
+        banners.unshift({cls:"amber", html:"這個位置不在六都（台北、新北、桃園、台中、台南、高雄）範圍內，目前沒有可串接的即時空位資料；點上方城市可跳到該市查詢。"});
+      setBanners(banners);
       setBusy(false);
       renderSummary(); renderList(); renderPins();
+      runRoadside(center, !!force);
+    });
+  }
+  function runRoadside(center, force){
+    var key=state.cityKey;
+    if (state.vehicle!=="car" || (key!=="newtaipei" && key!=="tainan")){
+      state.roadside={status:"none", cells:[], total:0, empty:0, cityKey:key};
+      renderRoadside(); renderPins();
+      return;
+    }
+    state.roadside={status:"loading", cells:[], total:0, empty:0, cityKey:key};
+    renderRoadside();
+    var job = key==="newtaipei"
+      ? loadNtpcRoadside(force).then(function(rows){ return ntpcRoadsideCells(rows, center); })
+      : loadTainanRoadside(center);
+    job.then(function(result){
+      if (state.cityKey!==key) return; // user moved on
+      state.roadside={status:"ok", cells:result.cells, total:result.total,
+        empty:result.empty, capped:!!result.capped, cityKey:key};
+      renderRoadside(); renderPins();
     }).catch(function(){
-      setBusy(false);
-      setBanner("停車場空位資料暫時抓不到（台北市停管處公開資料連線失敗），請稍後按重新整理再試。","red");
-      if (!state.searched) els.summary.textContent="查詢失敗，請檢查網路後按重新整理再試。";
+      if (state.cityKey!==key) return;
+      state.roadside={status:"error", cells:[], total:0, empty:0, cityKey:key};
+      renderRoadside(); renderPins();
     });
   }
 
   /* ---------- controls ---------- */
+  CITIES.forEach(function(city){
+    var btn=document.createElement("button");
+    btn.type="button";
+    btn.textContent=city.short+(city.live?"・即時":"・官方查詢");
+    btn.setAttribute("data-city", city.key);
+    btn.setAttribute("aria-pressed","false");
+    btn.addEventListener("click", function(){
+      state.centerLabel=city.centerLabel;
+      showGeoMsg("");
+      flyToCenter(city.center, 15);
+      runSearch(city.center, false);
+    });
+    els.cityChips.appendChild(btn);
+  });
   function pickVehicle(v){
     state.vehicle=v;
     els.vehCar.setAttribute("aria-pressed", String(v==="car"));
     els.vehMotor.setAttribute("aria-pressed", String(v==="motor"));
-    renderSummary();
+    renderSummary(); renderRoadside();
     runSearch(state.center, false);
   }
   function pickRadius(r){
@@ -742,7 +1179,7 @@
     e.preventDefault();
     var q=els.query.value.trim();
     if (!q){
-      showGeoMsg("先輸入要去的地點，例如「西門町」或「信義路五段7號」。", true);
+      showGeoMsg("先輸入要去的地點，例如「西門町」、「板橋車站」或「台南火車站」。", true);
       return;
     }
     showGeoMsg("");
@@ -752,7 +1189,7 @@
     els.searchBtnText.textContent="搜尋中";
     var params=new URLSearchParams({
       q:q, format:"jsonv2", limit:"10", countrycodes:"tw",
-      "accept-language":"zh-TW", viewbox:"121.45,25.22,121.67,24.96", bounded:"0"
+      "accept-language":"zh-TW"
     });
     fetchJson(NOMINATIM_URL+"?"+params.toString(), 15000).then(function(rows){
       var seen={}, candidates=[];
@@ -767,7 +1204,7 @@
       });
       candidates=candidates.slice(0,6);
       if (!candidates.length){
-        showGeoMsg("找不到這個地點，換個關鍵字（地標、捷運站、完整地址）或直接拖地圖用準星選位。");
+        showGeoMsg("找不到這個地點，換個關鍵字（地標、車站、完整地址）或直接拖地圖用準星選位。");
         return;
       }
       els.candidates.innerHTML=candidates.map(function(c,i){
@@ -796,7 +1233,9 @@
   });
 
   initMap();
+  renderCityChips(state.cityKey);
   renderSummary();
+  renderRoadside();
   runSearch(DEFAULT_CENTER, false);
   checkGeoPermission();
 })();
