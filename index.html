@@ -50,6 +50,21 @@
     font-weight:800;padding:0 18px;display:flex;align-items:center;gap:6px;white-space:nowrap}
   .btn-icon{height:50px;width:50px;flex:0 0 auto;border-radius:12px;border:1.5px solid var(--border);
     background:var(--surface);color:var(--accent);display:flex;align-items:center;justify-content:center}
+  .btn-locate{width:100%;height:52px;margin-top:10px;border:0;border-radius:12px;
+    background:var(--accent);color:var(--on-accent);font-weight:900;font-size:16.5px;
+    display:flex;align-items:center;justify-content:center;gap:9px;
+    box-shadow:0 8px 20px rgb(8 58 124/.28)}
+  .btn-locate .pulse{animation:pulse 1.1s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.35}}
+  @media (prefers-reduced-motion: reduce){ .btn-locate .pulse{animation:none} }
+  .geo-help{margin:10px 2px 0;font-size:14px;color:var(--dim);line-height:1.65}
+  .geo-help.error{color:var(--text)}
+  .geo-help .geo-title{font-weight:900;color:var(--full)}
+  .geo-help ol{margin:6px 0 0;padding-left:22px}
+  .geo-help li{margin:3px 0}
+  .geo-help .geo-note{margin-top:6px;color:var(--dim)}
+  .user-dot{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;
+    box-shadow:0 1px 6px rgb(0 0 0/.5)}
   .candidates{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:1200;margin:0;padding:4px;
     list-style:none;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
   .candidates button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--text);
@@ -157,7 +172,7 @@
     <div class="p-sign" aria-hidden="true">P</div>
     <div>
       <h1>找車位</h1>
-      <p>台北市停車場即時剩餘格數。輸入目的地，或拖地圖讓中央圖釘對準位置。</p>
+      <p>台北市停車場即時剩餘格數。按「用我的位置」找周遭車位，或輸入目的地、拖地圖準星選位。</p>
     </div>
   </header>
 
@@ -173,13 +188,14 @@
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
           <span id="search-btn-text">搜尋</span>
         </button>
-        <button class="btn-icon" type="button" id="locate-btn" aria-label="用我的位置搜尋" title="用我的位置搜尋">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
-        </button>
       </div>
+      <button class="btn-locate" type="button" id="locate-btn">
+        <svg id="locate-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
+        <span id="locate-text">用我的位置找周遭車位</span>
+      </button>
       <ul class="candidates" id="candidates" hidden></ul>
     </form>
-    <p class="msg" id="geo-msg" role="status" hidden></p>
+    <div class="geo-help" id="geo-msg" role="status" hidden></div>
 
     <div class="controls">
       <div class="seg" role="group" aria-label="車種">
@@ -261,6 +277,7 @@
   var els = {
     form: $("search-form"), query: $("place-query"), searchBtn: $("search-btn"),
     searchBtnText: $("search-btn-text"), locateBtn: $("locate-btn"),
+    locateText: $("locate-text"), locateIcon: $("locate-icon"),
     candidates: $("candidates"), geoMsg: $("geo-msg"),
     vehCar: $("veh-car"), vehMotor: $("veh-motor"), radii: $("radii"),
     crosshairBtn: $("crosshair-btn"), crosshairText: $("crosshair-text"),
@@ -365,6 +382,7 @@
 
   /* ---------- map ---------- */
   var map=null, circle=null, markerLayer=null, markerById={}, programmaticMove=false;
+  var userLayer=null;
   function initMap(){
     if (typeof L === "undefined"){
       $("map").innerHTML = '<p style="padding:24px;text-align:center;color:var(--dim)">地圖載入失敗，請檢查網路後重新整理；下方清單仍可查詢。</p>';
@@ -380,6 +398,7 @@
       fillColor:"#0b4da2", fillOpacity:0.07
     }).addTo(map);
     markerLayer = L.layerGroup().addTo(map);
+    userLayer = L.layerGroup().addTo(map);
     map.on("move", function(){
       if (programmaticMove) return;
       var c=map.getCenter();
@@ -632,26 +651,92 @@
     renderList();
   });
 
-  function showGeoMsg(text, isError){
-    els.geoMsg.textContent=text;
-    els.geoMsg.hidden=!text;
+  function showGeoMsg(html, isError){
+    els.geoMsg.innerHTML=html || "";
+    els.geoMsg.hidden=!html;
     els.geoMsg.classList.toggle("error", !!isError);
   }
-  els.locateBtn.addEventListener("click", function(){
-    if (!navigator.geolocation){
-      showGeoMsg("這台裝置不支援定位，請輸入地點或拖地圖選位。", true);
+  var DENIED_HELP =
+    '<span class="geo-title">定位權限被拒絕，瀏覽器不會再自動跳出詢問，要手動開啟：</span>'
+    + "<ol>"
+    + "<li>點瀏覽器網址列左邊的圖示（鎖頭或調整圖示）</li>"
+    + "<li>選「權限」或「網站設定」，把「位置」改成「允許」</li>"
+    + "<li>重新整理頁面，再按一次「用我的位置找周遭車位」</li>"
+    + "</ol>"
+    + '<p class="geo-note">也要確認手機的定位服務（GPS）有開啟、瀏覽器 App 本身有位置權限。'
+    + "如果是在其他 App 的內建瀏覽器裡打開，請改用 Chrome 或 Safari 開啟這個連結再定位。"
+    + "不想開定位也可以輸入地點，或拖地圖用準星選位。</p>";
+  function setLocating(on){
+    els.locateBtn.disabled=on;
+    els.locateText.textContent=on ? "定位中，請稍候…" : "用我的位置找周遭車位";
+    els.locateIcon.classList.toggle("pulse", on);
+  }
+  function showUserLocation(center, accuracy){
+    if (!map || !userLayer) return;
+    userLayer.clearLayers();
+    if (accuracy && isFinite(accuracy) && accuracy>0)
+      L.circle([center.lat,center.lng], { radius:accuracy, color:"#1a73e8", weight:1,
+        fillColor:"#1a73e8", fillOpacity:0.12 }).addTo(userLayer);
+    L.marker([center.lat,center.lng], {
+      icon:L.divIcon({ className:"", html:'<div class="user-dot"></div>',
+        iconSize:[18,18], iconAnchor:[9,9] }),
+      title:"我的位置", interactive:false
+    }).addTo(userLayer);
+  }
+  function locateMe(auto){
+    if (!window.isSecureContext){
+      showGeoMsg('<span class="geo-title">這個頁面不是安全連線（https），瀏覽器不允許定位。</span>'
+        + '<p class="geo-note">請用 https 連結開啟，或輸入地點、拖地圖選位。</p>', true);
       return;
     }
+    if (!navigator.geolocation){
+      showGeoMsg('<span class="geo-title">這台裝置或瀏覽器不支援定位。</span>'
+        + '<p class="geo-note">請輸入地點，或拖地圖用準星選位。</p>', true);
+      return;
+    }
+    if (!auto) showGeoMsg("瀏覽器若跳出定位詢問，請選「允許」，就會直接找你周遭的車位。位置只在你的裝置上使用，不會上傳。");
+    setLocating(true);
     navigator.geolocation.getCurrentPosition(function(pos){
+      setLocating(false);
       var center={lat:pos.coords.latitude, lng:pos.coords.longitude};
+      var acc=pos.coords.accuracy;
       state.centerLabel="我的位置";
-      showGeoMsg("");
+      showGeoMsg("已定位到你的位置"
+        + (acc && isFinite(acc) ? "（誤差約 "+Math.round(acc)+" 公尺）" : "")
+        + "，下方是周遭停車場的即時空位。");
+      showUserLocation(center, acc);
       flyToCenter(center, 16);
       runSearch(center, false);
-    }, function(){
-      showGeoMsg("定位失敗（可能未允許位置權限），請輸入地點或拖地圖選位。", true);
-    }, { timeout:10000 });
-  });
+    }, function(err){
+      setLocating(false);
+      if (err && err.code===1){ showGeoMsg(DENIED_HELP, true); return; }
+      if (err && err.code===3){
+        showGeoMsg('<span class="geo-title">定位逾時，暫時抓不到你的位置。</span>'
+          + '<p class="geo-note">請確認手機定位服務（GPS）有開啟，移到戶外或窗邊再按一次定位；'
+          + "也可以先輸入地點或拖地圖選位。</p>", true);
+        return;
+      }
+      showGeoMsg('<span class="geo-title">目前無法取得你的位置。</span>'
+        + '<p class="geo-note">請確認手機定位服務（GPS）有開啟、瀏覽器有位置權限，再按一次定位；'
+        + "也可以先輸入地點或拖地圖選位。</p>", true);
+    }, { enableHighAccuracy:true, timeout:15000, maximumAge:60000 });
+  }
+  els.locateBtn.addEventListener("click", function(){ locateMe(false); });
+  // If permission was already granted, locate right away so nearby lots show
+  // without any tap. If it was denied, explain how to turn it back on.
+  // Otherwise wait for the button tap, which triggers the browser prompt.
+  function checkGeoPermission(){
+    if (!navigator.permissions || !navigator.permissions.query) return;
+    navigator.permissions.query({ name:"geolocation" }).then(function(status){
+      if (status.state==="granted") locateMe(true);
+      else if (status.state==="denied") showGeoMsg(DENIED_HELP, true);
+      else showGeoMsg("按上方「用我的位置找周遭車位」，瀏覽器會詢問定位權限，選「允許」即可找你周遭的車位。");
+      status.onchange=function(){
+        if (status.state==="granted") locateMe(true);
+        else if (status.state==="denied") showGeoMsg(DENIED_HELP, true);
+      };
+    }).catch(function(){ /* permissions API unsupported: button still works */ });
+  }
 
   els.form.addEventListener("submit", function(e){
     e.preventDefault();
@@ -713,6 +798,7 @@
   initMap();
   renderSummary();
   runSearch(DEFAULT_CENTER, false);
+  checkGeoPermission();
 })();
 </script>
 </body>
